@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Server Bench · 压测工作台</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <aside class="sidebar">
+    <div class="brand"><span class="mark" aria-hidden="true">▮▮▮</span><div>Server Bench<small>性能测试工作台</small></div></div>
+    <nav aria-label="主导航">
+      <button type="button" data-view="run" aria-current="page"><span aria-hidden="true">▶</span>实时压测</button>
+      <button type="button" data-view="compare"><span aria-hidden="true">▥</span>设备对比</button>
+      <button type="button" data-view="targets"><span aria-hidden="true">◎</span>目标与配置</button>
+    </nav>
+    <div class="local"><i></i>本地面板</div>
+  </aside>
+  <main>
+    <div id="notice" class="notice" role="alert" hidden></div>
+    <section id="run">
+      <header class="page-title"><div><h1>实时压测</h1><p>选择设备、测试场景和负载档位。</p></div><span class="pill" id="run-status" role="status">待运行</span></header>
+      <form id="run-form" class="panel launch">
+        <label>目标设备<select id="run-target" required></select></label>
+        <label>测试场景<select id="run-scene"></select></label>
+        <label>负载档位<select id="run-profile"></select></label>
+        <div class="launch-actions"><button id="start" class="primary" type="submit">开始压测</button><button id="stop" class="danger" type="button" hidden>停止</button></div>
+        <p id="run-meta" class="muted form-meta"></p>
+      </form>
+      <div id="cards" class="cards" aria-label="实时指标"></div>
+      <section class="panel telemetry">
+        <div class="section-title"><div><h2>实时曲线</h2><p id="chart-note">每 5 秒采样</p></div><label class="sr-only" for="chart-metric">曲线指标</label><select id="chart-metric">
+          <option value="throughput">吞吐</option><option value="latencyMs">延迟</option><option value="errorPercent">失败率</option><option value="dropped">未启动迭代</option>
+          <option value="cpu_percent">Go CPU</option><option value="heap_bytes">Go 堆内存</option><option value="pool_wait_ms">连接池累计等待</option><option value="pgLockWaits">PG 锁等待连接</option>
+        </select></div>
+        <div class="chart-wrap"><canvas id="chart" role="img" aria-label="当前压测所选指标的时间序列"></canvas><div id="chart-tooltip" class="tooltip" hidden></div><p class="empty-chart" id="chart-empty">开始压测后显示曲线</p></div>
+      </section>
+      <section class="panel history"><div class="section-title"><div><h2>运行记录</h2><p>打开单轮报告，查看摘要与时间序列。</p></div><button id="refresh" type="button">刷新</button></div><div id="history"></div></section>
+    </section>
+
+    <section id="compare" hidden>
+      <header class="page-title"><div><h1>设备对比</h1><p>匹配同一场景、负载条件和阈值下的压测结果。</p></div></header>
+      <div class="panel launch comparison">
+        <label>设备 A<select id="compare-a"></select></label>
+        <label>设备 B<select id="compare-b"></select></label>
+        <label>测试场景<select id="compare-scene"></select></label>
+        <label>图表指标<select id="compare-metric"><option value="throughput">实际吞吐</option><option value="p95Ms">P95 延迟</option></select></label>
+      </div>
+      <div class="panel telemetry"><div class="section-title"><div><h2>按负载对比</h2><p>每个匹配条件使用各设备最近一轮完整结果。</p></div></div><div id="compare-result"></div></div>
+    </section>
+
+    <section id="targets" hidden>
+      <header class="page-title"><div><h1>目标与配置</h1><p>填写 Mac mini、Android 平板或已有测试服务的地址。</p></div><button id="new-target" class="primary" type="button">添加目标</button></header>
+      <div id="target-list" class="target-list"></div>
+      <form id="target-form" class="panel editor" hidden>
+        <div class="section-title"><h2 id="editor-title">目标设置</h2><button id="cancel-edit" type="button">取消</button></div>
+        <div class="form-grid">
+          <label>设备名称<input name="name" placeholder="Mac mini" required maxlength="80"></label>
+          <label>目标 ID<input name="id" placeholder="mac-mini" required pattern="[a-zA-Z0-9][a-zA-Z0-9_\-]{0,39}"></label>
+          <label>网络备注<input name="network" placeholder="有线 / Wi-Fi"></label>
+          <label>HTTP 地址<input name="httpUrl" type="url" placeholder="http://192.168.1.21:8080"></label>
+          <label>PostgreSQL 主机<input name="pgHost" placeholder="192.168.1.21"></label>
+          <label>PostgreSQL 端口<input name="pgPort" type="number" min="1" max="65535"></label>
+          <label>数据库<input name="pgDatabase"></label>
+          <label>数据库用户<input name="pgUser"></label>
+          <label>SSL<select name="pgSslMode"><option>disable</option><option>prefer</option><option>require</option><option>verify-ca</option><option>verify-full</option></select></label>
+          <label>密码环境变量<input name="passwordEnv" placeholder="BENCH_MAC_PASSWORD"></label>
+        </div>
+        <label class="check"><input type="checkbox" name="telemetry">采集示例 Go 服务的资源指标</label>
+        <details><summary>自定义 HTTP 路径</summary>
+          <div class="form-grid paths">
+            <label>固定响应<input name="httpPath" placeholder="/http"></label>
+            <label>读取（GET）<input name="readPath" placeholder="/items/{id}"></label>
+            <label>写入（POST）<input name="writePath" placeholder="/items/{id}"></label>
+          </div>
+        </details>
+        <div class="row-actions"><button class="primary" type="submit">保存目标</button><button id="delete-target" type="button" class="danger" hidden>删除目标</button></div>
+      </form>
+      <details class="panel settings"><summary>负载档位与通过阈值</summary>
+        <form id="settings-form"><label for="settings-json" class="sr-only">压测参数 JSON</label><textarea id="settings-json" rows="15" spellcheck="false" required></textarea><button type="submit" class="primary">保存压测参数</button></form>
+      </details>
+    </section>
+  </main>
+</body>
+</html>

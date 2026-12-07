@@ -1,0 +1,112 @@
+#!/usr/bin/env bash
+# Settings are assigned by install.sh and loaded below for management commands.
+# shellcheck disable=SC2154
+set -euo pipefail
+umask 077
+
+die() { printf '%s\n' "$*" >&2; exit 1; }
+
+take_lock() {
+  mkdir "$state/.lock" 2>/dev/null || die "另一个操作正在运行。若上次意外退出，确认没有安装或管理进程后删除 $state/.lock"
+  trap 'rmdir "$state/.lock" 2>/dev/null || true' EXIT
+}
+
+save_settings() {
+  {
+    printf 'runner_ip=%q\nrows=%q\nport=%q\nlisten=%q\npool=%q\nboot=%q\n' "$runner_ip" "$rows" "$port" "$listen" "$pool" "$boot"
+    printf 'bin_dir=%q\n' "$bin_dir"
+  } > "$state/settings.new"
+  mv -f "$state/settings.new" "$state/settings"
+}
+
+pg_running() { pg_ctl -D "$state/pg" status >/dev/null 2>&1; }
+
+start_pg() {
+  if ! pg_running; then
+    pg_ctl -D "$state/pg" -l "$state/log/postgres.log" -w start
+  fi
+}
+
+admin() {
+  psql -X -v ON_ERROR_STOP=1 -h "$state/socket" -p "$port" -U bench_admin "$@"
+}
+
+database() {
+  PGPASSWORD="$(cat "$state/password")" psql -X -w -v ON_ERROR_STOP=1 -h 127.0.0.1 -p "$port" -U server_bench -d server_bench "$@"
+}
+
+seed() { database -v rows="$1" -f "$state/init.sql"; }
+
+http_running() {
+  [[ -f "$state/server.pid" ]] || return 1
+  server_pid="$(cat "$state/server.pid")"
+  [[ "$server_pid" =~ ^[1-9][0-9]*$ ]] || return 1
+  local args
+  args="$(ps -p "$server_pid" -o args= 2>/dev/null)" || return 1
+  [[ "$args" == "$state/server -listen "* ]]
+}
+
+start_http() {
+  if http_running; then return; fi
+  local password
+  password="$(cat "$state/password")"
+  SERVER_BENCH_DATABASE_URL="postgresql://server_bench:$password@127.0.0.1:$port/server_bench?sslmode=disable" \
+    nohup "$state/server" -listen "$listen" -pool "$pool" >> "$state/log/go.log" 2>&1 </dev/null &
+  printf '%s\n' "$!" > "$state/server.pid"
+  local i
+  for (( i=0; i<50; i++ )); do
+    if ! kill -0 "$!" 2>/dev/null; then
+      tail -n 8 "$state/log/go.log" >&2
+      die "Go 服务启动失败"
+    fi
+    sleep 0.1
+    if (( i >= 5 )) && http_running; then return; fi
+  done
+  die "Go 服务启动超时"
+}
+
+stop_services() {
+  local i
+  if http_running; then
+    kill "$server_pid"
+    for (( i=0; i<80; i++ )); do
+      http_running || break
+      sleep 0.1
+    done
+    if http_running; then die "Go 服务未停止，请检查 $state/log/go.log"; fi
+  fi
+  rm -f "$state/server.pid"
+  if pg_running; then pg_ctl -D "$state/pg" -m fast -w stop; fi
+}
+
+if [[ "${1:-}" == --functions-only ]]; then return; fi
+state="${SERVER_BENCH_HOME:-$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)}"
+[[ -f "$state/settings" ]] || die "请先运行 install.sh"
+# shellcheck source=/dev/null
+source "$state/settings"
+export PATH="$bin_dir:$PATH"
+case "${1:-status}" in
+  start) take_lock; start_pg; start_http ;;
+  stop) if [[ "${2:-}" != --installing ]]; then take_lock; fi; stop_services ;;
+  restart) take_lock; stop_services; start_pg; start_http ;;
+  status)
+    pg_status=stopped; if pg_running; then pg_status=running; fi
+    http_status=stopped; if http_running; then http_status=running; fi
+    printf 'PostgreSQL  %s  port=%s\nGo HTTP     %s  listen=%s\n' "$pg_status" "$port" "$http_status" "$listen"
+    [[ "$pg_status" == running && "$http_status" == running ]]
+    ;;
+  logs)
+    case "${2:-go}" in go|postgres|boot) tail -n 60 -f "$state/log/${2:-go}.log" ;; *) die "使用 logs go|postgres|boot" ;; esac
+    ;;
+  password) cat "$state/password"; printf '\n' ;;
+  reset)
+    new_rows="${2:-$rows}"
+    if [[ ! "$new_rows" =~ ^[1-9][0-9]{0,8}$ ]] || (( new_rows > 100000000 )); then die "行数必须为 1–100000000"; fi
+    take_lock
+    pg_running || die "请先启动 PostgreSQL"
+    seed "$new_rows"
+    rows="$new_rows"
+    save_settings
+    ;;
+  *) die "用法 benchctl start|stop|restart|status|logs|password|reset [rows]" ;;
+esac

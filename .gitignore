@@ -1,0 +1,7 @@
+/config.json
+/results/
+/dist/
+/bin/
+*.pgpass
+*.env
+.DS_Store

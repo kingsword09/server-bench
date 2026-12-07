@@ -1,0 +1,102 @@
+{
+  "targets": [
+    {
+      "id": "mac-mini",
+      "name": "Mac mini",
+      "network": "有线",
+      "httpUrl": "http://192.168.1.21:8080",
+      "httpPath": "",
+      "readPath": "",
+      "writePath": "",
+      "telemetry": true,
+      "pgHost": "192.168.1.21",
+      "pgPort": 5432,
+      "pgDatabase": "server_bench",
+      "pgUser": "server_bench",
+      "pgSslMode": "disable",
+      "passwordEnv": "BENCH_MAC_PASSWORD"
+    },
+    {
+      "id": "android",
+      "name": "Android 平板",
+      "network": "Wi-Fi",
+      "httpUrl": "http://192.168.1.22:8080",
+      "httpPath": "",
+      "readPath": "",
+      "writePath": "",
+      "telemetry": true,
+      "pgHost": "192.168.1.22",
+      "pgPort": 5432,
+      "pgDatabase": "server_bench",
+      "pgUser": "server_bench",
+      "pgSslMode": "disable",
+      "passwordEnv": "BENCH_ANDROID_PASSWORD"
+    }
+  ],
+  "profiles": [
+    {
+      "id": "10",
+      "seconds": 300,
+      "warmup": 30,
+      "rps": 10,
+      "clients": 1,
+      "maxVUs": 20,
+      "p95Ms": 200,
+      "errorPercent": 0.1,
+      "minSuccess": 99,
+      "minTps": 0
+    },
+    {
+      "id": "25",
+      "seconds": 300,
+      "warmup": 30,
+      "rps": 25,
+      "clients": 4,
+      "maxVUs": 50,
+      "p95Ms": 200,
+      "errorPercent": 0.1,
+      "minSuccess": 99,
+      "minTps": 0
+    },
+    {
+      "id": "50",
+      "seconds": 300,
+      "warmup": 30,
+      "rps": 50,
+      "clients": 16,
+      "maxVUs": 100,
+      "p95Ms": 200,
+      "errorPercent": 0.1,
+      "minSuccess": 99,
+      "minTps": 0
+    },
+    {
+      "id": "100",
+      "seconds": 300,
+      "warmup": 30,
+      "rps": 100,
+      "clients": 32,
+      "maxVUs": 200,
+      "p95Ms": 200,
+      "errorPercent": 0.1,
+      "minSuccess": 99,
+      "minTps": 0
+    },
+    {
+      "id": "endurance",
+      "seconds": 28800,
+      "warmup": 30,
+      "rps": 25,
+      "clients": 4,
+      "maxVUs": 50,
+      "p95Ms": 200,
+      "errorPercent": 0.1,
+      "minSuccess": 99,
+      "minTps": 0
+    }
+  ],
+  "rows": 100000,
+  "writePercent": 20,
+  "pgSample": 0.1,
+  "httpTimeout": 5
+}
