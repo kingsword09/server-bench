@@ -70,7 +70,10 @@ function renderRunForm() {
   const choices = Object.entries(sceneNames).filter(([scene]) => !t || (postgres(scene) ? t.pgHost : t.httpUrl))
   selectOptions(el('run-scene'), choices)
   const scene = el('run-scene').value
-  selectOptions(el('run-profile'), (config?.profiles || []).map(p => [p.id, p.id + ' · ' + (postgres(scene) ? p.clients + ' 客户端' : p.rps + ' RPS')]))
+  selectOptions(el('run-profile'), (config?.profiles || []).map(p => {
+    const name = p.id === 'smoke' ? '快速验收' : p.id
+    return [p.id, name + ' · ' + (postgres(scene) ? p.clients + ' 客户端' : p.rps + ' RPS')]
+  }))
   const profile = config?.profiles.find(p => p.id === el('run-profile').value)
   const meta = el('run-meta')
   if (!t) {
@@ -331,6 +334,26 @@ function renderTargets() {
     if (t.network) card.append(node('p', t.network))
     if (t.httpUrl) card.append(node('p', t.httpUrl))
     if (t.pgHost) card.append(node('p', t.pgHost + ':' + t.pgPort + ' / ' + t.pgDatabase))
+    const check = node('button', '检查连接')
+    check.type = 'button'
+    const result = node('div', null, 'target-check')
+    result.setAttribute('role', 'status')
+    check.addEventListener('click', handle(async () => {
+      check.disabled = true
+      result.textContent = '正在检查连接…'
+      try {
+        const tests = await api('check', 'POST', { target: t.id })
+        result.replaceChildren(...tests.map(test => {
+          const detail = test.service + (test.ok ? ' · 通过 · ' : ' · 未通过 · ') + test.message
+          return node('p', detail, test.ok ? 'check-ok' : 'check-failed')
+        }))
+      } catch (err) {
+        result.textContent = err.message
+      } finally {
+        check.disabled = false
+      }
+    }))
+    card.append(check, result)
     targetList.append(card)
   }
 }

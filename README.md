@@ -9,25 +9,36 @@
 | PostgreSQL 读写 | pgbench 固定并发，事务内递增随机行的版本 | TPS、事务 P95/P99、失败率 |
 | Go + PostgreSQL | k6 固定到达率，默认 80% 查询和 20% 更新 | RPS、P95/P99、失败率、Go 连接池和 PostgreSQL 锁等待 |
 
-## 1. 部署被测端
+## 首次安装与测试
 
-先查出 Windows 发压机在局域网里的 IPv4。下面用 `192.168.1.10` 举例。两台被测设备默认开放 Go HTTP `8080`，PostgreSQL 使用 `5432`。传入 `--runner-ip` 后，测试库接受该 IPv4 的密码认证和本机回环连接。若被测端有防火墙，允许 Windows 访问这两个端口。示例服务有写入端点，部署在测试网络内。
+从同一版本的 Release 下载三个平台的包。先在 Windows 运行 `ipconfig`，记下正在使用的网卡的 IPv4，再部署 Mac mini 和 Android，最后回到 Windows 发压。下面用 `192.168.1.10` 作为 Windows 的示例 IP。
+
+| 平台 | 下载文件 | 用途 |
+| --- | --- | --- |
+| Windows x64 | `windows-amd64.zip` | 发压、查看实时指标和对比结果 |
+| macOS（Apple Silicon / Intel） | `macos.zip` | 运行 Go 示例服务和 PostgreSQL |
+| Android ARM64 | `android-termux.zip` | 通过 Termux 运行 Go 示例服务和 PostgreSQL |
+
+[GitHub Releases](https://github.com/kingsword09/server-bench/releases)
 
 ### Mac mini
 
-解压 `macos.zip`，进入其中的 `macos/` 目录。有 Homebrew 时，安装脚本使用 `postgresql@18`。脚本创建一个独立测试集群。若端口已被使用，为两台机器指定同一个可用的 `--pg-port`，并更新 Windows 目标端口。
+1. 在系统设置的「网络」中查到 Mac 的局域网 IPv4，稍后填到 Windows 面板。
+2. 安装 [Homebrew](https://brew.sh/zh-cn/)，解压 `macos.zip`，在终端进入解压后的 `macos` 目录，例如 `cd ~/Downloads/macos`。
+3. 执行下面的命令，把 `--runner-ip` 改成 Windows 的 IP。脚本通过 Homebrew 安装 `postgresql@18`，初始化独立测试库并启动 Go 服务。最后一条命令输出 Mac 测试库密码。
 
 ```bash
 bash deploy/install.sh --runner-ip 192.168.1.10
 ~/.server-bench/benchctl status
+curl -fsS http://127.0.0.1:8080/db/health
 ~/.server-bench/benchctl password
 ```
 
 ### Android 平板
 
-安装同一来源的 Termux 与 Termux:Boot，分别打开一次。给 Termux 和 Termux:Boot 设置允许后台运行，电池优化选择「不受限制」，并按平板品牌设置允许自启动。首次部署依赖 Termux 软件源和网络。
-
-把 `android-termux.zip` 放进下载目录，在 Termux 中运行以下命令。压缩包提供 ARM64 服务，适用于 `uname -m` 返回 `aarch64` 的平板。
+1. 确认平板为 ARM64。Termux 内运行 `uname -m` 应显示 `aarch64`。把 `android-termux.zip` 下载到平板的「下载」目录，并在 Wi-Fi 详情中记下平板的 IPv4。
+2. 从同一来源安装并分别打开一次 Termux 和 Termux:Boot。允许两者在后台运行，电池设置选「不受限制」，并按平板系统设置允许自启动。[Termux](https://f-droid.org/packages/com.termux/) · [Termux:Boot](https://f-droid.org/packages/com.termux.boot/)
+3. 在 Termux 执行下面的命令，按提示授权访问文件，并将 `--runner-ip` 改成 Windows 的 IP。最后一条命令输出平板测试库密码。
 
 ```bash
 termux-setup-storage
@@ -36,12 +47,43 @@ unzip ~/storage/downloads/android-termux.zip -d ~
 cd ~/android-termux
 bash deploy/install.sh --runner-ip 192.168.1.10 --boot
 ~/.server-bench/benchctl status
+curl -fsS http://127.0.0.1:8080/db/health
 ~/.server-bench/benchctl password
 ```
 
-`--boot` 写入 `~/.termux/boot/90-server-bench`，开机时申请唤醒锁并启动两个服务。正式锁屏前可在 Termux 执行 `termux-wake-lock`。停止长测后可用 `termux-wake-unlock` 释放。
+`--boot` 会安装 Termux:Boot 启动脚本。锁屏长测前可执行 `termux-wake-lock`，结束后执行 `termux-wake-unlock`。
 
-macOS 与 Termux 的管理命令一致。首次创建 100,000 行测试数据。两台机器可同时指定 `--rows`，并把 Windows 配置里的 `rows` 调成相同值。重跑安装保留数据。需要恢复初始数据时，停止发压后分别运行 `benchctl reset`，它会清空测试表并重建数据。为比较设备性能，记录并尽量对齐 PostgreSQL 大版本、数据库参数和 Go 池大小。
+两台被测端默认使用 HTTP `8080` 和 PostgreSQL `5432`。若端口已占用，可在部署时指定 `--listen :18080` 或 `--pg-port 55432`，并把对应值填到面板。若被测端有防火墙，允许 Windows 的 IP 访问这两个端口。示例服务的写入接口适合部署在测试网络内。
+
+### Windows 发压机
+
+1. 解压 `windows-amd64.zip`，在解压后的 `windows-amd64` 目录打开 PowerShell。包内自带 k6 和 pgbench。若系统缺少 `VCRUNTIME140.dll`，先安装 [微软 x64 Visual C++ 运行库](https://aka.ms/vc14/vc_redist.x64.exe)。
+2. 输入两台被测端的测试库密码，打开面板。若只测试 HTTP，可以直接双击 `启动压测.bat`。
+
+```powershell
+$env:BENCH_MAC_PASSWORD = ([pscredential]::new('server_bench', (Read-Host 'Mac mini 测试库密码' -AsSecureString))).GetNetworkCredential().Password
+$env:BENCH_ANDROID_PASSWORD = ([pscredential]::new('server_bench', (Read-Host 'Android 测试库密码' -AsSecureString))).GetNetworkCredential().Password
+.\server-bench.exe -open
+```
+
+3. 在 `http://127.0.0.1:8787` 打开「目标与配置」，按下表添加目标。HTTP 地址用 `http://设备IP:8080`，PostgreSQL 主机填同一设备 IP。数据库和用户均为 `server_bench`，端口默认 `5432`，SSL 选 `disable`。已有 `config.json` 的用户可继续使用它。
+4. 点每个目标的「检查连接」。HTTP 会请求实际使用的固定响应路径，PostgreSQL 会检查登录和测试表。通过后进入「实时压测」，选择「快速验收」，先跑 Go HTTP，再跑 PostgreSQL 点查或 Go + PostgreSQL。
+5. 快速验收通过后，两台设备依次运行相同的正式档位。在「设备对比」选择两台设备和场景，查看吞吐、P95/P99 和通过状态。
+
+| 设备 | 目标 ID | 密码环境变量 |
+| --- | --- | --- |
+| Mac mini | `mac-mini` | `BENCH_MAC_PASSWORD` |
+| Android 平板 | `android` | `BENCH_ANDROID_PASSWORD` |
+
+也可把 `config.example.json` 复制为同目录的 `config.json`，替换示例 IP 后启动。想通过批处理启动数据库压测时，可清空目标的「密码环境变量」，改用 `%APPDATA%\postgresql\pgpass.conf`，每行填写 `主机:端口:数据库:用户名:密码`。
+
+「快速验收」预热 2 秒并采样 10 秒，默认发出 10 RPS 或使用 2 个数据库客户端。如果已有配置里没有该档，可以把随包示例配置中 `id` 为 `smoke` 的档位加入配置。正式档位按 10、25、50、100 RPS 或 1、4、16、32 个数据库客户端逐档运行。每档预热 30 秒，正式采样 5 分钟。正式档通过线为 P95 ≤ 200 ms、失败率 ≤ 0.1%，HTTP 还要求成功完成数达到计划的 99%。可为 PostgreSQL 设置最小 TPS。默认长测档为 25 RPS、8 小时，`seconds` 最大支持 86,400。
+
+HTTP 自定义固定路径时按 2xx 判定。混合场景的读写路径可用 `{id}`，读取响应应包含 `id`、`payload`、`version`，写入响应应包含 `id` 和更新后的 `version`。已有 PostgreSQL 测试库可用 `psql -v ON_ERROR_STOP=1 -v rows=100000 -f benchmarks/init.sql` 初始化，需要具备建表权限。该 SQL 会重置 `bench_items` 表。
+
+## 被测端日常管理
+
+首次部署默认创建 100,000 行测试数据。两台设备可同时指定 `--rows`，并把 Windows 配置里的 `rows` 调成相同值。重跑安装会保留数据。恢复初始数据前先停止发压，再分别运行 `benchctl reset` 重建测试表。
 
 ```bash
 ~/.server-bench/benchctl start
@@ -52,24 +94,7 @@ macOS 与 Termux 的管理命令一致。首次创建 100,000 行测试数据。
 ~/.server-bench/benchctl reset 100000
 ```
 
-## 2. 在 Windows 设置目标并运行
-
-1. 解压 `windows-amd64.zip`，双击 `启动压测.bat`。面板在 `http://127.0.0.1:8787`，包内包含 k6 1.5.0 和 pgbench 18.7。若 Windows 缺少 `VCRUNTIME140.dll`，安装微软的 x64 Visual C++ 运行库后重试。[微软运行库下载](https://aka.ms/vc14/vc_redist.x64.exe)
-2. 在「目标与配置」添加两台设备，填写 IP、HTTP 地址、PostgreSQL 端口以及网络备注。部署包创建的数据库和用户都是 `server_bench`。也可把 `config.example.json` 复制成同目录的 `config.json`，替换里面的示例 IP 后启动。
-3. 若目标填写了密码环境变量，在同一个 PowerShell 窗口设置变量后启动。密码仅用于连接 PostgreSQL，也可清空面板中的环境变量名称，改用 libpq 密码文件 `%APPDATA%\postgresql\pgpass.conf`。每行格式为 `主机:端口:数据库:用户名:密码`。
-4. 打开「实时压测」，按同一场景和档位分别跑两台设备。打开「设备对比」，查看相同条件下各设备最近一轮完整结果及最高通过档位。
-
-```powershell
-$env:BENCH_MAC_PASSWORD = Read-Host "Mac mini 测试库密码"
-$env:BENCH_ANDROID_PASSWORD = Read-Host "Android 测试库密码"
-.\server-bench.exe -open
-```
-
-首轮可在「负载档位与通过阈值」中把某档的 `seconds` 改为 10、`warmup` 改为 2，用于验证连通性。默认正式档位按 10、25、50、100 RPS 或 1、4、16、32 个数据库客户端逐档运行。每档预热 30 秒，正式采样 5 分钟。通过线为 P95 ≤ 200 ms、失败率 ≤ 0.1%，HTTP 还要求成功完成数达到计划的 99%。可为 PostgreSQL 额外设置最小 TPS。默认长测档为 25 RPS、8 小时，`seconds` 最大支持 86,400。
-
-HTTP 自定义固定路径时按 2xx 判定。混合场景的读写路径可用 `{id}`，读取响应应包含 `id`、`payload`、`version`，写入响应应包含 `id` 和更新后的 `version`。已有 PostgreSQL 测试库可用 `psql -v ON_ERROR_STOP=1 -v rows=100000 -f benchmarks/init.sql` 初始化，需要具备建表权限。该 SQL 会重置 `bench_items` 表。
-
-## 3. Android 锁屏和重启验收
+## Android 锁屏和重启验收
 
 在 Windows 上运行持续探测，再锁屏或重启平板。探测 CSV 记录采样时间、HTTP 和 PostgreSQL 可达性、探测耗时及 Go 服务启动时间。用最后一次失败与首次恢复之间的时间估计中断，并记录首次解锁时间。把 Windows 保持唤醒后，可同时在网页运行长测档观察吞吐、延迟和错误率。
 

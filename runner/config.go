@@ -62,6 +62,8 @@ var (
 
 func defaults() Config {
 	cfg := Config{Rows: 100000, WritePercent: 20, PGSample: 0.1, HTTPTimeout: 5}
+	cfg.Profiles = []Profile{{ID: "smoke", Seconds: 10, Warmup: 2, RPS: 10,
+		Clients: 2, MaxVUs: 20, P95MS: 200, ErrorPercent: 1, MinSuccess: 97, MinTPS: 1}}
 	for i, rate := range []int{10, 25, 50, 100} {
 		cfg.Profiles = append(cfg.Profiles, Profile{
 			ID: fmt.Sprint(rate), Seconds: 300, Warmup: 30, RPS: rate,

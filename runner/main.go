@@ -125,6 +125,7 @@ func (a *app) handler(host string) http.Handler {
 	mux.Handle("GET /", http.FileServerFS(contents))
 	mux.HandleFunc("GET /api/config", a.getConfig)
 	mux.HandleFunc("PUT /api/config", a.putConfig)
+	mux.HandleFunc("POST /api/check", a.checkTarget)
 	mux.HandleFunc("GET /api/current", a.getCurrent)
 	mux.HandleFunc("POST /api/current", a.startRun)
 	mux.HandleFunc("DELETE /api/current", a.stopRun)

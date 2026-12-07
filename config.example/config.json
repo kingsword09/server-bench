@@ -35,6 +35,18 @@
   ],
   "profiles": [
     {
+      "id": "smoke",
+      "seconds": 10,
+      "warmup": 2,
+      "rps": 10,
+      "clients": 2,
+      "maxVUs": 20,
+      "p95Ms": 200,
+      "errorPercent": 1,
+      "minSuccess": 97,
+      "minTps": 1
+    },
+    {
       "id": "10",
       "seconds": 300,
       "warmup": 30,

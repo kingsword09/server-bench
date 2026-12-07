@@ -76,6 +76,10 @@ a { color: var(--accent-dark); }
 .target-card { padding: 16px; overflow-wrap: anywhere; }
 .target-card .section-title { margin-bottom: 6px; }
 .target-card p { margin: 5px 0; color: var(--soft); }
+.target-card > button { margin-top: 6px; }
+.target-check { margin-top: 8px; font-size: 12px; }
+.target-check .check-ok { color: var(--accent-dark); }
+.target-check .check-failed { color: var(--danger); }
 .form-grid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px 15px; margin-top: 12px; }
 .paths { grid-template-columns: repeat(3,minmax(0,1fr)); margin-bottom: 12px; }
 .check { display: flex; align-items: center; margin: 12px 0; }
